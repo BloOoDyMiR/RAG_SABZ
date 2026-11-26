@@ -12,11 +12,17 @@ python -m venv .venv
 copy .env.example .env
 ```
 
-Put the GapGPT key in `API_KEY`. Then:
+Put the GapGPT key in `API_KEY`. Build the chat page once, then start the API:
 
 ```bash
+cd web
+npm install
+npm run build
+cd ..
 .venv\Scripts\python -m uvicorn app.main:app --host 127.0.0.1 --port 8000
 ```
+
+The page at `/` is the React chat. Answers stream from `POST /api/chat/stream`. `POST /api/chat` still returns the full reply for Swagger.
 
 Open `http://127.0.0.1:8000` and upload `insurance-support.sample.fa.md` and the product PDF. Leave `HANDOFF.fa.md` out of the index. Its rules are already the system prompt.
 
@@ -24,19 +30,13 @@ Open `http://127.0.0.1:8000` and upload `insurance-support.sample.fa.md` and the
 
 ## Server
 
-Port 443 is free on the current host. Do not bind 22, 433, 2096, 2445, or 8443.
+Put the repo on the Linux host, create `.env` with `API_KEY`, then:
 
 ```bash
-cd /opt/rag-sabz
-python3 -m venv .venv
-.venv/bin/pip install -r requirements.txt
-cp .env.example .env
-# set API_KEY, then:
-sudo cp deploy/rag-sabz.service /etc/systemd/system/rag-sabz.service
-sudo systemctl enable --now rag-sabz
+bash start.sh
 ```
 
-The service uses `/root/cert.crt` and `/root/private.key`. If a browser reports an incomplete chain, point `--ssl-certfile` at the file under `/root/cert` that includes the intermediates.
+The script creates the virtualenv, installs Python packages, and starts the app in the background. With `/root/cert.crt` and `/root/private.key` it listens on 443. Otherwise it listens on 8000. It does not use ports 22, 433, 2096, 2445, or 8443. Logs go to `logs/rag.log`.
 
 Check the chat model against the account before relying on the default:
 
@@ -51,7 +51,7 @@ Set `CHAT_MODEL` in `.env` to an id that call returns.
 - `POST /api/documents` uploads `.md`, `.txt`, or `.pdf` files and indexes them.
 - `GET /api/documents` and `DELETE /api/documents/{id}` manage that index.
 - `POST /api/retrieve` returns the top chunks for a query.
-- `POST /api/chat` with `message` and optional `session_id` answers from those chunks.
+- `POST /api/chat` returns a full answer. `POST /api/chat/stream` sends the same answer as server-sent events.
 - `GET /api/sessions` and `GET /api/sessions/{id}/messages` are the chat history.
 
 Markdown files are split on `##` headings. A heading such as `KB-INS-001 | ...` becomes the article id. PDF files are split by page.

@@ -51,6 +51,28 @@ def embed_texts(texts: list[str]) -> list[list[float]]:
     return vectors  # type: ignore[return-value]
 
 
+def stream_complete(messages: list[dict], temperature: float = 0.2):
+    current = settings()
+    try:
+        response = client().chat.completions.create(
+            model=current.chat_model,
+            messages=messages,
+            temperature=temperature,
+            max_tokens=700,
+            stream=True,
+        )
+        for chunk in response:
+            if not chunk.choices:
+                continue
+            text = chunk.choices[0].delta.content or ""
+            if text:
+                yield text
+    except LLMError:
+        raise
+    except Exception as exc:
+        raise LLMError(safe_error(exc)) from exc
+
+
 def complete(messages: list[dict], temperature: float = 0.2) -> str:
     current = settings()
     try:

@@ -158,6 +158,40 @@ def test_api_upload_chat_and_ten_message_window(tmp_path, monkeypatch):
         assert client.get("/api/documents").json() == []
 
 
+def test_chat_stream_emits_tokens(tmp_path, monkeypatch):
+    monkeypatch.setenv("DATA_DIR", str(tmp_path))
+    init_db(settings().db_path)
+
+    def fake_embed(texts):
+        return [[float(len(tokenize(text))), 1.0, 0.0] for text in texts]
+
+    def fake_stream(messages, temperature=0.2):
+        yield "واردکردن کد داروخانه "
+        yield "اختیاری است. KB-INS-001"
+
+    monkeypatch.setattr("app.service.embed_texts", fake_embed)
+    monkeypatch.setattr("app.service.stream_complete", fake_stream)
+
+    with TestClient(create_app()) as client:
+        client.post(
+            "/api/documents",
+            files=[("files", ("guide.md", SAMPLE.encode("utf-8"), "text/markdown"))],
+        )
+        response = client.post("/api/chat/stream", json={"message": "کد داروخانه اجباری است؟"})
+        assert response.status_code == 200, response.text
+        assert response.headers["content-type"].startswith("text/event-stream")
+        body = response.text
+        assert '"type": "meta"' in body or '"type":"meta"' in body
+        assert "واردکردن کد داروخانه" in body
+        assert "KB-INS-001" in body
+        session_id = body.split("session_id", 1)[1]
+        assert "session_id" in body
+        history = client.get("/api/sessions")
+        assert history.status_code == 200
+        assert history.json()[0]["title"].startswith("کد داروخانه")
+        assert session_id
+
+
 def test_rejects_unknown_file_type(tmp_path, monkeypatch):
     monkeypatch.setenv("DATA_DIR", str(tmp_path))
     init_db(settings().db_path)

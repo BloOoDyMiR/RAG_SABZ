@@ -1,19 +1,22 @@
 from __future__ import annotations
 
+import json
 from contextlib import asynccontextmanager
 from pathlib import Path
 
 from fastapi import FastAPI, File, HTTPException, UploadFile
-from fastapi.responses import FileResponse
+from fastapi.responses import FileResponse, StreamingResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
 from app.config import settings
 from app.db import delete_document, delete_session, init_db, list_documents, list_messages, list_sessions
 from app.llm import LLMError
-from app.service import chat, ingest_file, search
+from app.service import chat, ingest_file, iter_chat_events, search
 
-STATIC = Path(__file__).resolve().parent.parent / "static"
+ROOT = Path(__file__).resolve().parent.parent
+STATIC = ROOT / "static"
+WEB_DIST = ROOT / "web" / "dist"
 
 
 class DocumentOut(BaseModel):
@@ -71,6 +74,10 @@ async def lifespan(_app: FastAPI):
     yield
 
 
+def _sse(payload: dict) -> str:
+    return f"data: {json.dumps(payload, ensure_ascii=False)}\n\n"
+
+
 def create_app() -> FastAPI:
     app = FastAPI(
         title="RAG Sabz",
@@ -78,7 +85,6 @@ def create_app() -> FastAPI:
         version="1.0.0",
         lifespan=lifespan,
     )
-    app.mount("/static", StaticFiles(directory=STATIC), name="static")
 
     @app.get("/api/health")
     def health() -> dict:
@@ -139,6 +145,32 @@ def create_app() -> FastAPI:
         except LLMError as exc:
             raise HTTPException(status_code=502, detail=str(exc)) from exc
 
+    @app.post("/api/chat/stream")
+    def talk_stream(body: ChatIn) -> StreamingResponse:
+        try:
+            events = iter_chat_events(body.message, body.session_id)
+            first = next(events)
+        except StopIteration as exc:
+            raise HTTPException(status_code=500, detail="The stream ended before it started.") from exc
+        except ValueError as exc:
+            raise HTTPException(status_code=400, detail=str(exc)) from exc
+        except LLMError as exc:
+            raise HTTPException(status_code=502, detail=str(exc)) from exc
+
+        def generate():
+            yield _sse(first)
+            try:
+                for event in events:
+                    yield _sse(event)
+            except LLMError as exc:
+                yield _sse({"type": "error", "detail": str(exc)})
+
+        return StreamingResponse(
+            generate(),
+            media_type="text/event-stream",
+            headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"},
+        )
+
     @app.get("/api/sessions", response_model=list[SessionOut])
     def sessions() -> list[dict]:
         return list_sessions(settings().db_path)
@@ -153,9 +185,21 @@ def create_app() -> FastAPI:
             raise HTTPException(status_code=404, detail="Session not found.")
         return {"deleted": session_id}
 
-    @app.get("/", include_in_schema=False)
-    def home() -> FileResponse:
-        return FileResponse(STATIC / "index.html")
+    index = WEB_DIST / "index.html"
+    if index.exists():
+        assets = WEB_DIST / "assets"
+        if assets.exists():
+            app.mount("/assets", StaticFiles(directory=assets), name="assets")
+
+        @app.get("/", include_in_schema=False)
+        def home() -> FileResponse:
+            return FileResponse(index)
+    else:
+        app.mount("/static", StaticFiles(directory=STATIC), name="static")
+
+        @app.get("/", include_in_schema=False)
+        def home() -> FileResponse:
+            return FileResponse(STATIC / "index.html")
 
     return app
 

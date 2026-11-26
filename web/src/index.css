@@ -1,0 +1,31 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+:root {
+  --background: 240 6% 4%;
+  --foreground: 0 0% 98%;
+  --input: 240 4% 16%;
+  --border: 240 4% 16%;
+  --muted-foreground: 240 5% 65%;
+}
+
+html,
+body,
+#root {
+  min-height: 100%;
+}
+
+body {
+  margin: 0;
+  background: #070709;
+  color: white;
+  font-family: Tahoma, "Segoe UI", sans-serif;
+}
+
+.lab-bg::before {
+  overflow: hidden;
+  max-width: 100vw;
+  max-height: 100vh;
+  box-sizing: border-box;
+}

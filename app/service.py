@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import hashlib
 import uuid
+from dataclasses import dataclass
 from pathlib import Path
 
 import numpy as np
@@ -19,7 +20,7 @@ from app.db import (
     session_exists,
     touch_session,
 )
-from app.llm import LLMError, complete, embed_texts
+from app.llm import LLMError, complete, embed_texts, stream_complete
 from app.prompts import REWRITE_PROMPT, SYSTEM_PROMPT
 from app.retrieve import hybrid_search
 from app.textutil import normalize
@@ -147,7 +148,17 @@ def _context_message(question: str, hits: list[dict]) -> str:
     return f"دانش بازیابی‌شده:\n{knowledge}\n\nسؤال کاربر:\n{question}"
 
 
-def chat(message: str, session_id: str | None = None) -> dict:
+@dataclass
+class Turn:
+    session_id: str
+    created: bool
+    question: str
+    query: str
+    prompt: list[dict]
+    hits: list[dict]
+
+
+def begin_turn(message: str, session_id: str | None = None) -> Turn:
     current = settings()
     question = message.strip()
     if not question:
@@ -174,12 +185,43 @@ def chat(message: str, session_id: str | None = None) -> dict:
         *[{"role": item["role"], "content": item["content"]} for item in window[:-1]],
         {"role": "user", "content": _context_message(question, hits)},
     ]
-    answer = complete(prompt, temperature=0.2)
-    sources = [_public_hit(hit) for hit in hits]
-    add_message(current.db_path, session_id, "assistant", answer, sources)
-    if created:
-        touch_session(current.db_path, session_id, question[:48])
-    return {"session_id": session_id, "answer": answer, "sources": sources, "query": standalone}
+    return Turn(session_id, created, question, standalone, prompt, hits)
+
+
+def end_turn(turn: Turn, answer: str) -> dict:
+    sources = [_public_hit(hit) for hit in turn.hits]
+    add_message(settings().db_path, turn.session_id, "assistant", answer, sources)
+    if turn.created:
+        touch_session(settings().db_path, turn.session_id, turn.question[:48])
+    return {
+        "session_id": turn.session_id,
+        "answer": answer,
+        "sources": sources,
+        "query": turn.query,
+    }
+
+
+def chat(message: str, session_id: str | None = None) -> dict:
+    turn = begin_turn(message, session_id)
+    answer = complete(turn.prompt, temperature=0.2)
+    return end_turn(turn, answer)
+
+
+def iter_chat_events(message: str, session_id: str | None = None):
+    turn = begin_turn(message, session_id)
+    yield {
+        "type": "meta",
+        "session_id": turn.session_id,
+        "query": turn.query,
+        "sources": [_public_hit(hit) for hit in turn.hits],
+    }
+    parts: list[str] = []
+    for token in stream_complete(turn.prompt, temperature=0.2):
+        parts.append(token)
+        yield {"type": "token", "text": token}
+    answer = "".join(parts).strip()
+    end_turn(turn, answer)
+    yield {"type": "done", "answer": answer}
 
 
 def _public_hit(hit: dict) -> dict:
