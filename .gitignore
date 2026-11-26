@@ -1,0 +1,17 @@
+.env
+.venv/
+venv/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.mypy_cache/
+data/
+*.db
+HANDOFF.fa.md
+insurance-support.sample.fa.md
+*.pdf
+cert/
+cert.crt
+private.key
+*.pem
+*.key

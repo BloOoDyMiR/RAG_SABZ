@@ -1,0 +1,7 @@
+fastapi>=0.115
+uvicorn>=0.32
+openai>=1.55
+rank-bm25>=0.2.2
+pypdf>=5.1
+numpy>=1.26
+python-multipart>=0.0.12

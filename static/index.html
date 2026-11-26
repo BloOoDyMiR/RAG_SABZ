@@ -1,0 +1,46 @@
+<!DOCTYPE html>
+<html lang="fa" dir="rtl">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>پشتیبانی نسخه سبز</title>
+  <link rel="stylesheet" href="/static/app.css" />
+</head>
+<body>
+  <div class="layout">
+    <aside class="side">
+      <div class="brand">
+        <div class="mark">س</div>
+        <div>
+          <h1>پشتیبانی نسخه سبز</h1>
+          <p>جست‌وجوی ترکیبی روی فایل‌های شما</p>
+        </div>
+      </div>
+      <button class="primary" id="new-chat" type="button">گفتگوی جدید</button>
+      <div class="sessions" id="sessions"></div>
+      <div class="upload">
+        <strong>دانش</strong>
+        <p class="hint">فایل md یا pdf را اینجا بگذارید. خود فایل در گیت ذخیره نمی‌شود.</p>
+        <input class="file" id="files" type="file" multiple accept=".md,.markdown,.txt,.pdf,text/plain,application/pdf" />
+        <div class="docs" id="docs"></div>
+      </div>
+      <div class="side-links"><a href="/docs">Swagger</a></div>
+    </aside>
+    <section class="chat">
+      <header class="top">
+        <h2>گفتگو</h2>
+        <p class="hint">مدل فقط ۱۰ پیام آخر همین گفتگو را به یاد دارد.</p>
+      </header>
+      <div class="banner" id="banner" hidden></div>
+      <div class="log" id="log">
+        <div class="empty">یک فایل دانش آپلود کنید و سؤال بپرسید.</div>
+      </div>
+      <form class="composer" id="composer">
+        <textarea id="message" rows="2" placeholder="مثلاً: کد داروخانه در ایجاد بیمه اجباری است؟"></textarea>
+        <button class="send" type="submit">ارسال</button>
+      </form>
+    </section>
+  </div>
+  <script src="/static/app.js"></script>
+</body>
+</html>

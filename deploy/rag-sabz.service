@@ -1,0 +1,14 @@
+[Unit]
+Description=RAG Sabz support chat
+After=network.target
+
+[Service]
+Type=simple
+WorkingDirectory=/opt/rag-sabz
+EnvironmentFile=/opt/rag-sabz/.env
+ExecStart=/opt/rag-sabz/.venv/bin/uvicorn app.main:app --host 0.0.0.0 --port 443 --ssl-certfile /root/cert.crt --ssl-keyfile /root/private.key
+Restart=on-failure
+RestartSec=3
+
+[Install]
+WantedBy=multi-user.target
