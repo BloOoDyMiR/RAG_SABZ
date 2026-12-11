@@ -165,7 +165,7 @@ export function AnimatedAIChat() {
   const [value, setValue] = useState("");
   const [messages, setMessages] = useState<ChatMessage[]>([]);
   const [documents, setDocuments] = useState<Doc[]>([]);
-  const [sessionId, setSessionId] = useState<string | null>(localStorage.getItem("rag_sabz_session"));
+  const [historyLimit, setHistoryLimit] = useState(10);
   const [isTyping, setIsTyping] = useState(false);
   const [error, setError] = useState("");
   const [showCommandPalette, setShowCommandPalette] = useState(false);
@@ -186,15 +186,15 @@ export function AnimatedAIChat() {
 
   useEffect(() => {
     loadDocuments().catch((reason: Error) => setError(reason.message));
-    const saved = localStorage.getItem("rag_sabz_session");
-    if (!saved) return;
-    fetch(`/api/sessions/${saved}/messages`)
+    fetch("/api/settings")
+      .then((response) => (response.ok ? response.json() : null))
+      .then((settings: { history_limit?: number } | null) => {
+        if (settings?.history_limit) setHistoryLimit(settings.history_limit);
+      })
+      .catch(() => undefined);
+    fetch("/api/history")
       .then(async (response) => {
-        if (!response.ok) {
-          localStorage.removeItem("rag_sabz_session");
-          setSessionId(null);
-          return;
-        }
+        if (!response.ok || sending.current) return;
         setMessages(await response.json());
       })
       .catch(() => undefined);
@@ -262,7 +262,7 @@ export function AnimatedAIChat() {
       const response = await fetch("/api/chat/stream", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ message: question, session_id: sessionId }),
+        body: JSON.stringify({ message: question }),
       });
       if (!response.ok || !response.body) throw new Error(await readError(response));
       const reader = response.body.getReader();
@@ -281,12 +281,9 @@ export function AnimatedAIChat() {
             type: string;
             text?: string;
             detail?: string;
-            session_id?: string;
             sources?: Source[];
           };
-          if (event.type === "meta" && event.session_id) {
-            setSessionId(event.session_id);
-            localStorage.setItem("rag_sabz_session", event.session_id);
+          if (event.type === "meta") {
             append((message) => ({ ...message, sources: event.sources ?? [] }));
           } else if (event.type === "token" && event.text) {
             append((message) => ({ ...message, content: message.content + event.text }));
@@ -330,15 +327,17 @@ export function AnimatedAIChat() {
 
   const uploadFiles = async (files: FileList | null) => {
     if (!files?.length) return;
-    const body = new FormData();
-    for (const file of files) body.append("files", file);
     setError("");
     try {
-      const response = await fetch("/api/documents", { method: "POST", body });
-      if (!response.ok) throw new Error(await readError(response));
-      const saved = (await response.json()) as { warning?: string | null }[];
-      const warning = saved.map((item) => item.warning).filter(Boolean).join(" ");
-      if (warning) setError(warning);
+      for (const file of files) {
+        const body = new FormData();
+        body.append("file", file);
+        const response = await fetch("/api/documents", { method: "POST", body });
+        if (!response.ok) throw new Error(await readError(response));
+        const saved = (await response.json()) as { warning?: string | null; replaced?: boolean; filename?: string };
+        if (saved.warning) setError(saved.warning);
+        else if (saved.replaced) setError(`${saved.filename} جایگزین شد.`);
+      }
       await loadDocuments();
     } catch (reason) {
       setError(reason instanceof Error ? reason.message : "آپلود ناموفق بود");
@@ -355,8 +354,7 @@ export function AnimatedAIChat() {
   };
 
   const startNewChat = () => {
-    localStorage.removeItem("rag_sabz_session");
-    setSessionId(null);
+    void fetch("/api/history", { method: "DELETE" });
     setMessages([]);
     setError("");
     setValue("");
@@ -375,9 +373,12 @@ export function AnimatedAIChat() {
         <header className="flex items-center justify-between gap-3">
           <div>
             <div className="text-sm text-white/80">پشتیبانی نسخه سبز</div>
-            <div className="text-xs text-white/35">ده پیام آخر در یاد مدل می‌ماند</div>
+            <div className="text-xs text-white/35">{historyLimit} پیام آخر در یاد مدل می‌ماند</div>
           </div>
           <div className="flex items-center gap-2">
+            <a className="text-xs text-white/40 transition hover:text-white/80" href="/admin">
+              مدیریت
+            </a>
             <a className="text-xs text-white/40 transition hover:text-white/80" href="/docs">
               Swagger
             </a>

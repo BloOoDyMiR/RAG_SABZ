@@ -1,7 +1,6 @@
 from __future__ import annotations
 
 import hashlib
-import uuid
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -13,13 +12,17 @@ from app.db import (
     add_message,
     create_session,
     document_by_filename,
+    get_runtime,
     list_documents,
+    list_messages,
     load_chunks,
     recent_messages,
     replace_document,
     session_exists,
     touch_session,
 )
+
+CHAT_ID = "main"
 from app.llm import LLMError, complete, embed_texts, stream_complete
 from app.prompts import REWRITE_PROMPT, SYSTEM_PROMPT
 from app.retrieve import hybrid_search
@@ -42,6 +45,7 @@ def ingest_file(filename: str, data: bytes) -> dict:
         raise ValueError("Files must be 20 MB or smaller.")
     digest = hashlib.sha256(data).hexdigest()
     existing = document_by_filename(current.db_path, safe_name)
+    existed = existing is not None
     if existing is not None and existing["content_hash"] == digest and existing["embed_model"] == current.embed_model:
         stored = next(item for item in list_documents(current.db_path) if item["id"] == existing["id"])
         if stored["chunks"] and stored["embedded"] == stored["chunks"]:
@@ -52,6 +56,7 @@ def ingest_file(filename: str, data: bytes) -> dict:
                 "embedded": stored["embedded"],
                 "warning": None,
                 "skipped": True,
+                "replaced": False,
             }
 
     drafts = chunk_upload(safe_name, data)
@@ -95,14 +100,22 @@ def ingest_file(filename: str, data: bytes) -> dict:
         "embedded": embedded,
         "warning": warning,
         "skipped": False,
+        "replaced": existed,
     }
 
 
 def search(query: str, k: int | None = None) -> list[dict]:
     current = settings()
+    runtime = get_runtime(current.db_path)
     chunks = load_chunks(current.db_path)
     vector = _query_vector(query)
-    hits = hybrid_search(chunks, query, vector, k or current.top_k)
+    hits = hybrid_search(
+        chunks,
+        query,
+        vector,
+        k or runtime["top_k"],
+        lexical_weight=runtime["lexical_weight"],
+    )
     return [_public_hit(hit) for hit in hits]
 
 
@@ -125,7 +138,7 @@ def _rewrite(question: str, prior: list[dict]) -> str:
         {"role": "user", "content": question},
     ]
     try:
-        rewritten = complete(messages, temperature=0)
+        rewritten = complete(messages, temperature=0, max_tokens=120)
     except LLMError:
         return question
     return rewritten.strip().strip('"').strip("«»") or question
@@ -150,78 +163,81 @@ def _context_message(question: str, hits: list[dict]) -> str:
 
 @dataclass
 class Turn:
-    session_id: str
     created: bool
     question: str
     query: str
     prompt: list[dict]
     hits: list[dict]
+    temperature: float
+    max_tokens: int
 
 
-def begin_turn(message: str, session_id: str | None = None) -> Turn:
+def begin_turn(message: str) -> Turn:
     current = settings()
+    runtime = get_runtime(current.db_path)
     question = message.strip()
     if not question:
         raise ValueError("Message is empty.")
     if len(question) > 4000:
         raise ValueError("Message is too long.")
 
-    created = False
-    if session_id is None:
-        session_id = uuid.uuid4().hex[:16]
-        create_session(current.db_path, session_id, question[:48])
-        created = True
-    elif not session_exists(current.db_path, session_id):
-        create_session(current.db_path, session_id, question[:48])
-        created = True
+    created = not session_exists(current.db_path, CHAT_ID)
+    if created:
+        create_session(current.db_path, CHAT_ID, question[:48])
 
-    prior = [] if created else recent_messages(current.db_path, session_id, current.history_limit)
-    add_message(current.db_path, session_id, "user", question, [])
-    window = recent_messages(current.db_path, session_id, current.history_limit)
+    prior = [] if created else recent_messages(current.db_path, CHAT_ID, runtime["history_limit"])
+    add_message(current.db_path, CHAT_ID, "user", question, [])
+    window = recent_messages(current.db_path, CHAT_ID, runtime["history_limit"])
     standalone = _rewrite(question, prior)
-    hits = hybrid_search(load_chunks(current.db_path), standalone, _query_vector(standalone), current.top_k)
+    hits = hybrid_search(
+        load_chunks(current.db_path),
+        standalone,
+        _query_vector(standalone),
+        runtime["top_k"],
+        lexical_weight=runtime["lexical_weight"],
+    )
     prompt = [
         {"role": "system", "content": SYSTEM_PROMPT},
         *[{"role": item["role"], "content": item["content"]} for item in window[:-1]],
         {"role": "user", "content": _context_message(question, hits)},
     ]
-    return Turn(session_id, created, question, standalone, prompt, hits)
+    return Turn(created, question, standalone, prompt, hits, runtime["temperature"], runtime["max_tokens"])
 
 
 def end_turn(turn: Turn, answer: str) -> dict:
+    current = settings()
     sources = [_public_hit(hit) for hit in turn.hits]
-    add_message(settings().db_path, turn.session_id, "assistant", answer, sources)
+    add_message(current.db_path, CHAT_ID, "assistant", answer, sources)
     if turn.created:
-        touch_session(settings().db_path, turn.session_id, turn.question[:48])
+        touch_session(current.db_path, CHAT_ID, turn.question[:48])
     return {
-        "session_id": turn.session_id,
         "answer": answer,
         "sources": sources,
         "query": turn.query,
+        "history": list_messages(current.db_path, CHAT_ID),
     }
 
 
-def chat(message: str, session_id: str | None = None) -> dict:
-    turn = begin_turn(message, session_id)
-    answer = complete(turn.prompt, temperature=0.2)
+def chat(message: str) -> dict:
+    turn = begin_turn(message)
+    answer = complete(turn.prompt, temperature=turn.temperature, max_tokens=turn.max_tokens)
     return end_turn(turn, answer)
 
 
-def iter_chat_events(message: str, session_id: str | None = None):
-    turn = begin_turn(message, session_id)
+def iter_chat_events(message: str):
+    turn = begin_turn(message)
     yield {
         "type": "meta",
-        "session_id": turn.session_id,
         "query": turn.query,
         "sources": [_public_hit(hit) for hit in turn.hits],
     }
     parts: list[str] = []
-    for token in stream_complete(turn.prompt, temperature=0.2):
+    for token in stream_complete(turn.prompt, temperature=turn.temperature, max_tokens=turn.max_tokens):
         parts.append(token)
         yield {"type": "token", "text": token}
     answer = "".join(parts).strip()
-    end_turn(turn, answer)
-    yield {"type": "done", "answer": answer}
+    result = end_turn(turn, answer)
+    yield {"type": "done", "answer": answer, "history": result["history"]}
 
 
 def _public_hit(hit: dict) -> dict:

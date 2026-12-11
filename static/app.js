@@ -1,7 +1,3 @@
-const state = {
-  sessionId: localStorage.getItem("rag_sabz_session") || null,
-};
-
 const log = document.querySelector("#log");
 const banner = document.querySelector("#banner");
 const sessionsEl = document.querySelector("#sessions");
@@ -59,36 +55,20 @@ async function refreshDocs() {
   `).join("") || '<p class="hint">هنوز فایلی نیست.</p>';
 }
 
-async function refreshSessions() {
-  const sessions = await readJson(await fetch("/api/sessions"));
-  sessionsEl.innerHTML = sessions.map((session) => `
-    <div class="session ${session.id === state.sessionId ? "active" : ""}" data-session="${esc(session.id)}">
-      <div>${esc(session.title)}</div>
-      <small>${esc(session.updated_at)}</small>
-    </div>
-  `).join("") || '<p class="hint">گفتگویی نیست.</p>';
-}
-
-async function openSession(sessionId) {
-  state.sessionId = sessionId;
-  localStorage.setItem("rag_sabz_session", sessionId);
-  const items = await readJson(await fetch(`/api/sessions/${sessionId}/messages`));
+async function loadHistory() {
+  const items = await readJson(await fetch("/api/history"));
   renderMessages(items);
-  refreshSessions();
 }
 
-document.querySelector("#new-chat").addEventListener("click", () => {
-  state.sessionId = null;
-  localStorage.removeItem("rag_sabz_session");
+document.querySelector("#new-chat").addEventListener("click", async () => {
+  await fetch("/api/history", { method: "DELETE" });
   renderMessages([]);
-  refreshSessions();
   message.focus();
 });
 
-sessionsEl.addEventListener("click", (event) => {
-  const node = event.target.closest("[data-session]");
-  if (node) openSession(node.dataset.session);
-});
+if (sessionsEl) {
+  sessionsEl.innerHTML = '<p class="hint">همین یک گفتگو روی سرور می‌ماند.</p>';
+}
 
 docsEl.addEventListener("click", async (event) => {
   const button = event.target.closest("[data-doc]");
@@ -100,13 +80,15 @@ docsEl.addEventListener("click", async (event) => {
 document.querySelector("#files").addEventListener("change", async (event) => {
   const files = event.target.files;
   if (!files.length) return;
-  const body = new FormData();
-  for (const file of files) body.append("files", file);
   showError("");
   try {
-    const saved = await readJson(await fetch("/api/documents", { method: "POST", body }));
-    const warning = saved.map((item) => item.warning).filter(Boolean).join(" ");
-    showError(warning);
+    for (const file of files) {
+      const body = new FormData();
+      body.append("file", file);
+      const saved = await readJson(await fetch("/api/documents", { method: "POST", body }));
+      if (saved.warning) showError(saved.warning);
+      else if (saved.replaced) showError(`${saved.filename} جایگزین شد.`);
+    }
     await refreshDocs();
   } catch (error) {
     showError(error.message);
@@ -132,11 +114,9 @@ document.querySelector("#composer").addEventListener("submit", async (event) => 
     const data = await readJson(await fetch("/api/chat", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ message: text, session_id: state.sessionId }),
+      body: JSON.stringify({ message: text }),
     }));
-    state.sessionId = data.session_id;
-    localStorage.setItem("rag_sabz_session", data.session_id);
-    await openSession(data.session_id);
+    renderMessages(data.history);
   } catch (error) {
     showError(error.message);
   } finally {
@@ -152,10 +132,4 @@ message.addEventListener("keydown", (event) => {
 });
 
 refreshDocs().catch((error) => showError(error.message));
-refreshSessions().catch((error) => showError(error.message));
-if (state.sessionId) {
-  openSession(state.sessionId).catch(() => {
-    state.sessionId = null;
-    localStorage.removeItem("rag_sabz_session");
-  });
-}
+loadHistory().catch((error) => showError(error.message));

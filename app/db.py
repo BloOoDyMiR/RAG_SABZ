@@ -57,8 +57,52 @@ def init_db(path: Path) -> None:
                 sources_json TEXT NOT NULL DEFAULT '[]',
                 created_at TEXT NOT NULL
             );
+            CREATE TABLE IF NOT EXISTS app_settings (
+                key TEXT PRIMARY KEY,
+                value TEXT NOT NULL
+            );
             """
         )
+
+
+RUNTIME_FIELDS = {
+    "history_limit": (int, 1, 30, 10),
+    "top_k": (int, 1, 8, 4),
+    "temperature": (float, 0.0, 1.0, 0.2),
+    "max_tokens": (int, 64, 2000, 700),
+    "lexical_weight": (float, 0.0, 1.0, 0.7),
+}
+
+
+def get_runtime(path: Path) -> dict:
+    with connect(path) as conn:
+        rows = conn.execute("SELECT key, value FROM app_settings").fetchall()
+    stored = {row["key"]: row["value"] for row in rows}
+    values = {}
+    for key, (kind, low, high, default) in RUNTIME_FIELDS.items():
+        try:
+            value = kind(stored.get(key, default))
+        except (TypeError, ValueError):
+            value = default
+        if value < low or value > high:
+            value = default
+        values[key] = value
+    return values
+
+
+def save_runtime(path: Path, values: dict) -> dict:
+    with connect(path) as conn:
+        for key, (_kind, _low, _high, _default) in RUNTIME_FIELDS.items():
+            if key not in values:
+                continue
+            conn.execute(
+                """
+                INSERT INTO app_settings (key, value) VALUES (?, ?)
+                ON CONFLICT (key) DO UPDATE SET value = excluded.value
+                """,
+                (key, str(values[key])),
+            )
+    return get_runtime(path)
 
 
 def pack_vector(values: list[float]) -> tuple[bytes, int]:
@@ -254,3 +298,7 @@ def delete_session(path: Path, session_id: str) -> bool:
     with connect(path) as conn:
         cursor = conn.execute("DELETE FROM sessions WHERE id = ?", (session_id,))
         return cursor.rowcount > 0
+
+
+def clear_history(path: Path, session_id: str) -> None:
+    delete_session(path, session_id)

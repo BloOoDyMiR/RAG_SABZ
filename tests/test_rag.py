@@ -104,7 +104,7 @@ def test_api_upload_chat_and_ten_message_window(tmp_path, monkeypatch):
     def fake_embed(texts):
         return [[float(len(tokenize(text))), 1.0, 0.0] for text in texts]
 
-    def fake_complete(messages, temperature=0.2):
+    def fake_complete(messages, temperature=0.2, max_tokens=700):
         calls.append(messages)
         if messages[0]["content"].startswith("سؤال فعلی"):
             return "کد داروخانه اجباری است؟"
@@ -116,15 +116,34 @@ def test_api_upload_chat_and_ten_message_window(tmp_path, monkeypatch):
     with TestClient(create_app()) as client:
         uploaded = client.post(
             "/api/documents",
-            files=[("files", ("guide.md", SAMPLE.encode("utf-8"), "text/markdown"))],
+            files={"file": ("guide.md", SAMPLE.encode("utf-8"), "text/markdown")},
         )
         assert uploaded.status_code == 200, uploaded.text
         body = uploaded.json()
-        assert body[0]["chunks"] >= 3
-        assert body[0]["embedded"] == body[0]["chunks"]
+        assert body["chunks"] >= 3
+        assert body["embedded"] == body["chunks"]
+        assert body["replaced"] is False
+
+        replaced = client.post(
+            "/api/documents",
+            files={"file": ("guide.md", (SAMPLE + "\nتغییر").encode("utf-8"), "text/markdown")},
+        )
+        assert replaced.status_code == 200, replaced.text
+        assert replaced.json()["replaced"] is True
+        assert len(client.get("/api/documents").json()) == 1
 
         listed = client.get("/api/documents")
         assert listed.json()[0]["filename"] == "guide.md"
+
+        schema = client.get("/openapi.json").json()
+        upload_schema = schema["paths"]["/api/documents"]["post"]["requestBody"]["content"]["multipart/form-data"]["schema"]
+        if "$ref" in upload_schema:
+            name = upload_schema["$ref"].rsplit("/", 1)[-1]
+            upload_schema = schema["components"]["schemas"][name]
+        file_field = upload_schema["properties"]["file"]
+        assert file_field.get("format") == "binary" or file_field.get("contentMediaType")
+        assert file_field.get("type") != "array"
+        assert "/api/sessions" not in schema["paths"]
 
         found = client.post("/api/retrieve", json={"query": "کد داروخانه", "k": 2})
         assert found.status_code == 200
@@ -135,13 +154,10 @@ def test_api_upload_chat_and_ten_message_window(tmp_path, monkeypatch):
         payload = first.json()
         assert "KB-INS-001" in payload["answer"]
         assert payload["sources"][0]["article_id"] == "KB-INS-001"
-        session_id = payload["session_id"]
+        assert payload["history"][0]["content"] == "کد داروخانه اجباری است؟"
 
         for number in range(6):
-            reply = client.post(
-                "/api/chat",
-                json={"session_id": session_id, "message": f"سؤال پیگیری {number}"},
-            )
+            reply = client.post("/api/chat", json={"message": f"سؤال پیگیری {number}"})
             assert reply.status_code == 200, reply.text
 
         answer_calls = [call for call in calls if call[0]["content"].startswith("به سؤال")]
@@ -149,11 +165,28 @@ def test_api_upload_chat_and_ten_message_window(tmp_path, monkeypatch):
         assert len(last_dialog) == 10
         assert "دانش بازیابی‌شده" in last_dialog[-1]["content"]
 
-        history = client.get(f"/api/sessions/{session_id}/messages")
+        history = client.get("/api/history")
         assert history.status_code == 200
         assert len(history.json()) == 14
+        cleared = client.delete("/api/history")
+        assert cleared.status_code == 200
+        assert client.get("/api/history").json() == []
 
-        removed = client.delete(f"/api/documents/{body[0]['id']}")
+        denied = client.put(
+            "/api/settings",
+            json={"history_limit": 2, "top_k": 3, "temperature": 0.1, "max_tokens": 200, "lexical_weight": 0.8},
+        )
+        assert denied.status_code == 401
+        saved = client.put(
+            "/api/settings",
+            json={"history_limit": 2, "top_k": 3, "temperature": 0.1, "max_tokens": 200, "lexical_weight": 0.8},
+            auth=("jackson", "jacksonhernandez"),
+        )
+        assert saved.status_code == 200, saved.text
+        assert saved.json()["history_limit"] == 2
+        assert client.get("/api/settings").json()["top_k"] == 3
+
+        removed = client.delete(f"/api/documents/{replaced.json()['id']}")
         assert removed.status_code == 200
         assert client.get("/api/documents").json() == []
 
@@ -165,7 +198,7 @@ def test_chat_stream_emits_tokens(tmp_path, monkeypatch):
     def fake_embed(texts):
         return [[float(len(tokenize(text))), 1.0, 0.0] for text in texts]
 
-    def fake_stream(messages, temperature=0.2):
+    def fake_stream(messages, temperature=0.2, max_tokens=700):
         yield "واردکردن کد داروخانه "
         yield "اختیاری است. KB-INS-001"
 
@@ -175,7 +208,7 @@ def test_chat_stream_emits_tokens(tmp_path, monkeypatch):
     with TestClient(create_app()) as client:
         client.post(
             "/api/documents",
-            files=[("files", ("guide.md", SAMPLE.encode("utf-8"), "text/markdown"))],
+            files={"file": ("guide.md", SAMPLE.encode("utf-8"), "text/markdown")},
         )
         response = client.post("/api/chat/stream", json={"message": "کد داروخانه اجباری است؟"})
         assert response.status_code == 200, response.text
@@ -184,12 +217,10 @@ def test_chat_stream_emits_tokens(tmp_path, monkeypatch):
         assert '"type": "meta"' in body or '"type":"meta"' in body
         assert "واردکردن کد داروخانه" in body
         assert "KB-INS-001" in body
-        session_id = body.split("session_id", 1)[1]
-        assert "session_id" in body
-        history = client.get("/api/sessions")
+        assert "history" in body
+        history = client.get("/api/history")
         assert history.status_code == 200
-        assert history.json()[0]["title"].startswith("کد داروخانه")
-        assert session_id
+        assert history.json()[0]["content"].startswith("کد داروخانه")
 
 
 def test_rejects_unknown_file_type(tmp_path, monkeypatch):
@@ -198,6 +229,6 @@ def test_rejects_unknown_file_type(tmp_path, monkeypatch):
     with TestClient(create_app()) as client:
         response = client.post(
             "/api/documents",
-            files=[("files", ("notes.docx", b"hello", "application/octet-stream"))],
+            files={"file": ("notes.docx", b"hello", "application/octet-stream")},
         )
         assert response.status_code == 400

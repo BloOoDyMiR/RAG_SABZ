@@ -35,6 +35,8 @@ class Settings:
     port: int
     ssl_certfile: str
     ssl_keyfile: str
+    admin_user: str
+    admin_password: str
     top_k: int = 4
     history_limit: int = 10
 
@@ -58,4 +60,6 @@ def settings() -> Settings:
         port=int(os.environ.get("PORT", "8000")),
         ssl_certfile=os.environ.get("SSL_CERTFILE", ""),
         ssl_keyfile=os.environ.get("SSL_KEYFILE", ""),
+        admin_user=os.environ.get("ADMIN_USER", "jackson"),
+        admin_password=os.environ.get("ADMIN_PASSWORD", "jacksonhernandez"),
     )

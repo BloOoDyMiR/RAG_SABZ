@@ -1,0 +1,246 @@
+<!DOCTYPE html>
+<html lang="fa" dir="rtl">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>مدیریت نسخه سبز</title>
+  <style>
+    :root { color-scheme: dark; }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      min-height: 100vh;
+      background: #070709;
+      color: #f4f4f5;
+      font: 15px/1.6 "Segoe UI", Tahoma, sans-serif;
+    }
+    main { width: min(880px, calc(100% - 32px)); margin: 32px auto 64px; }
+    a { color: #c4b5fd; text-decoration: none; }
+    h1 { margin: 0 0 4px; font-size: 22px; font-weight: 600; }
+    h2 { margin: 0 0 12px; font-size: 16px; font-weight: 600; }
+    p { margin: 0; color: #a1a1aa; }
+    .top { display: flex; justify-content: space-between; gap: 16px; align-items: center; margin-bottom: 24px; }
+    .card {
+      background: rgba(255,255,255,0.03);
+      border: 1px solid rgba(255,255,255,0.08);
+      border-radius: 16px;
+      padding: 20px;
+      margin-bottom: 16px;
+    }
+    label { display: block; margin-bottom: 12px; color: #d4d4d8; }
+    input[type="text"], input[type="password"], input[type="number"] {
+      width: 100%;
+      margin-top: 6px;
+      padding: 10px 12px;
+      border-radius: 10px;
+      border: 1px solid rgba(255,255,255,0.12);
+      background: #111113;
+      color: #fff;
+    }
+    .grid { display: grid; gap: 8px; }
+    .settings { display: grid; gap: 8px; }
+    @media (min-width: 640px) { .settings { grid-template-columns: 1fr 1fr; } }
+    button, .file {
+      border: 0;
+      border-radius: 10px;
+      padding: 10px 14px;
+      background: #fff;
+      color: #111;
+      font-weight: 600;
+      cursor: pointer;
+    }
+    button.ghost { background: transparent; color: #fff; border: 1px solid rgba(255,255,255,0.12); }
+    .row { display: flex; justify-content: space-between; align-items: center; gap: 12px; }
+    .file-row { display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 10px 0; border-bottom: 1px solid rgba(255,255,255,0.06); }
+    .file-row small { color: #a1a1aa; }
+    .empty { color: #a1a1aa; }
+    .note { margin-top: 8px; color: #c4b5fd; }
+    .bad { margin-top: 8px; color: #f6a3a3; }
+    input[type="file"] { width: 100%; margin: 12px 0; color: #a1a1aa; }
+    .actions { display: flex; gap: 8px; margin-top: 8px; }
+  </style>
+</head>
+<body>
+  <main>
+    <div class="top">
+      <div>
+        <h1>مدیریت</h1>
+        <p>فایل‌ها و تنظیم پاسخ</p>
+      </div>
+      <a href="/">گفتگو</a>
+    </div>
+
+    <section class="card" id="login">
+      <h2>ورود</h2>
+      <form id="login-form" class="grid">
+        <label>نام کاربری <input id="user" type="text" autocomplete="username" required /></label>
+        <label>رمز <input id="pass" type="password" autocomplete="current-password" required /></label>
+        <button type="submit">ورود</button>
+        <p class="bad" id="login-error" hidden></p>
+      </form>
+    </section>
+
+    <div id="panel" hidden>
+      <section class="card">
+        <div class="row">
+          <h2>فایل‌های دانش</h2>
+          <button class="ghost" type="button" id="logout">خروج</button>
+        </div>
+        <p>آپلود همان نام، آن فایل را جایگزین می‌کند. پسوندهای مجاز: md، txt، pdf.</p>
+        <form id="upload-form">
+          <input id="file" type="file" accept=".md,.markdown,.txt,.pdf" required />
+          <button type="submit">افزودن یا جایگزینی</button>
+        </form>
+        <p class="note" id="upload-note" hidden></p>
+        <div id="files"></div>
+      </section>
+
+      <section class="card">
+        <h2>تنظیم پاسخ</h2>
+        <form id="settings-form" class="settings">
+          <label>پیام‌های اخیر <input id="history_limit" type="number" min="1" max="30" required /></label>
+          <label>تعداد قطعات <input id="top_k" type="number" min="1" max="8" required /></label>
+          <label>دما <input id="temperature" type="number" min="0" max="1" step="0.1" required /></label>
+          <label>حداکثر توکن <input id="max_tokens" type="number" min="64" max="2000" required /></label>
+          <label>وزن واژه‌ها <input id="lexical_weight" type="number" min="0" max="1" step="0.1" required /></label>
+          <div class="actions">
+            <button type="submit">ذخیره</button>
+            <button class="ghost" type="button" id="clear">پاک کردن گفتگو</button>
+          </div>
+        </form>
+        <p class="note" id="saved" hidden>ذخیره شد.</p>
+      </section>
+    </div>
+  </main>
+  <script>
+    const login = document.querySelector("#login");
+    const panel = document.querySelector("#panel");
+    const files = document.querySelector("#files");
+    const note = document.querySelector("#upload-note");
+    const saved = document.querySelector("#saved");
+    const loginError = document.querySelector("#login-error");
+
+    function show(node, text) {
+      node.hidden = !text;
+      node.textContent = text || "";
+    }
+
+    async function read(response) {
+      const data = await response.json().catch(() => ({}));
+      if (!response.ok) throw new Error(data.detail || "ناموفق");
+      return data;
+    }
+
+    function fill(settings) {
+      for (const key of ["history_limit", "top_k", "temperature", "max_tokens", "lexical_weight"]) {
+        document.querySelector("#" + key).value = settings[key];
+      }
+    }
+
+    function render(items) {
+      if (!items.length) {
+        files.innerHTML = '<p class="empty">فایلی در این سرور نیست.</p>';
+        return;
+      }
+      files.innerHTML = items.map((doc) => `
+        <div class="file-row">
+          <div>
+            <strong>${doc.filename}</strong>
+            <small> ${doc.chunks} قطعه، ${doc.embedded} بردار</small>
+          </div>
+          <button class="ghost" type="button" data-id="${doc.id}">حذف</button>
+        </div>
+      `).join("");
+    }
+
+    async function open() {
+      const settings = await read(await fetch("/api/settings"));
+      const documents = await read(await fetch("/api/documents"));
+      fill(settings);
+      render(documents);
+      login.hidden = true;
+      panel.hidden = false;
+    }
+
+    document.querySelector("#login-form").addEventListener("submit", async (event) => {
+      event.preventDefault();
+      show(loginError, "");
+      try {
+        await read(await fetch("/api/admin/login", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            username: document.querySelector("#user").value,
+            password: document.querySelector("#pass").value,
+          }),
+        }));
+        await open();
+      } catch (error) {
+        show(loginError, error.message);
+      }
+    });
+
+    document.querySelector("#logout").addEventListener("click", async () => {
+      await fetch("/api/admin/logout", { method: "POST" });
+      panel.hidden = true;
+      login.hidden = false;
+    });
+
+    document.querySelector("#upload-form").addEventListener("submit", async (event) => {
+      event.preventDefault();
+      const picked = document.querySelector("#file");
+      if (!picked.files[0]) return;
+      const body = new FormData();
+      body.append("file", picked.files[0]);
+      show(note, "");
+      try {
+        const savedFile = await read(await fetch("/api/documents", { method: "POST", body }));
+        const text = savedFile.replaced ? savedFile.filename + " جایگزین شد." : savedFile.filename + " افزوده شد.";
+        show(note, savedFile.warning || text);
+        picked.value = "";
+        render(await read(await fetch("/api/documents")));
+      } catch (error) {
+        show(note, error.message);
+      }
+    });
+
+    files.addEventListener("click", async (event) => {
+      const button = event.target.closest("[data-id]");
+      if (!button) return;
+      await read(await fetch("/api/documents/" + button.dataset.id, { method: "DELETE" }));
+      render(await read(await fetch("/api/documents")));
+    });
+
+    document.querySelector("#settings-form").addEventListener("submit", async (event) => {
+      event.preventDefault();
+      show(saved, "");
+      const body = {
+        history_limit: Number(document.querySelector("#history_limit").value),
+        top_k: Number(document.querySelector("#top_k").value),
+        temperature: Number(document.querySelector("#temperature").value),
+        max_tokens: Number(document.querySelector("#max_tokens").value),
+        lexical_weight: Number(document.querySelector("#lexical_weight").value),
+      };
+      try {
+        fill(await read(await fetch("/api/settings", {
+          method: "PUT",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(body),
+        })));
+        show(saved, "ذخیره شد.");
+      } catch (error) {
+        show(saved, error.message);
+      }
+    });
+
+    document.querySelector("#clear").addEventListener("click", async () => {
+      await read(await fetch("/api/history", { method: "DELETE" }));
+      show(saved, "گفتگو پاک شد.");
+    });
+
+    fetch("/api/admin/session").then((response) => {
+      if (response.ok) open();
+    });
+  </script>
+</body>
+</html>

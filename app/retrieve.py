@@ -57,6 +57,7 @@ def hybrid_search(
     query: str,
     query_vector: np.ndarray | None,
     k: int = 4,
+    lexical_weight: float = LEXICAL_WEIGHT,
 ) -> list[dict]:
     lexical = _bm25_scores(chunks, query)
     semantic = _dense_scores(chunks, query_vector)
@@ -65,7 +66,8 @@ def hybrid_search(
     elif float(lexical.max()) <= 0:
         fused = _scale(semantic)
     else:
-        fused = LEXICAL_WEIGHT * _scale(lexical) + (1.0 - LEXICAL_WEIGHT) * _scale(semantic)
+        weight = min(max(float(lexical_weight), 0.0), 1.0)
+        fused = weight * _scale(lexical) + (1.0 - weight) * _scale(semantic)
     if fused.size == 0:
         return []
     order = [int(index) for index in np.argsort(fused)[::-1] if fused[index] > 0][:k]

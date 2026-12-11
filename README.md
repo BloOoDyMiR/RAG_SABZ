@@ -2,7 +2,7 @@
 
 Small Persian support chat for نسخه سبز. Upload the knowledge files in the app. They are not part of this repository.
 
-Search is hybrid. BM25 over normalized Persian text supplies 70 percent of the score, and `text-embedding-3-small` from GapGPT supplies the rest. Each side is divided by its own best score before they are added, so an article that clearly matches the wording stays above a neighbor with a slightly closer vector. The chat model sees the top 4 chunks and the last 10 messages. Swagger is at `/docs`. The chat page is at `/`.
+Search is hybrid. BM25 over normalized Persian text supplies 70 percent of the score, and `text-embedding-3-small` from GapGPT supplies the rest. Each side is divided by its own best score before they are added, so an article that clearly matches the wording stays above a neighbor with a slightly closer vector. Those weights, the chunk count, the message window, the temperature, and the answer length are changed at `/admin`. Swagger is at `/docs`. The chat page is at `/`.
 
 ## Run locally
 
@@ -48,11 +48,17 @@ Set `CHAT_MODEL` in `.env` to an id that call returns.
 
 ## API
 
-- `POST /api/documents` uploads `.md`, `.txt`, or `.pdf` files and indexes them.
-- `GET /api/documents` and `DELETE /api/documents/{id}` manage that index.
-- `POST /api/retrieve` returns the top chunks for a query.
-- `POST /api/chat` returns a full answer. `POST /api/chat/stream` sends the same answer as server-sent events.
-- `GET /api/sessions` and `GET /api/sessions/{id}/messages` are the chat history.
+Swagger has three groups: documents, chat, and settings.
+
+- `GET /api/documents` lists the files on this server.
+- `POST /api/documents` takes one file in the field `file`. The same filename replaces the stored file. `.md`, `.txt`, and `.pdf` are accepted.
+- `DELETE /api/documents/{id}` removes one file.
+- `POST /api/chat` takes `{ "message": "..." }` and returns the answer plus `history`.
+- `POST /api/chat/stream` streams that answer. The last event includes `history`.
+- `GET /api/history` reads the one stored chat. `DELETE /api/history` clears it.
+- `GET /api/settings` reads the answer settings. `PUT /api/settings` saves them and asks for the admin login.
+
+The admin page is `/admin`. The default login is `jackson` / `jacksonhernandez`, overridable with `ADMIN_USER` and `ADMIN_PASSWORD` in `.env`.
 
 Markdown files are split on `##` headings. A heading such as `KB-INS-001 | ...` becomes the article id. PDF files are split by page.
 

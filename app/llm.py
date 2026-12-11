@@ -51,14 +51,14 @@ def embed_texts(texts: list[str]) -> list[list[float]]:
     return vectors  # type: ignore[return-value]
 
 
-def stream_complete(messages: list[dict], temperature: float = 0.2):
+def stream_complete(messages: list[dict], temperature: float = 0.2, max_tokens: int = 700):
     current = settings()
     try:
         response = client().chat.completions.create(
             model=current.chat_model,
             messages=messages,
             temperature=temperature,
-            max_tokens=700,
+            max_tokens=max_tokens,
             stream=True,
         )
         for chunk in response:
@@ -73,14 +73,14 @@ def stream_complete(messages: list[dict], temperature: float = 0.2):
         raise LLMError(safe_error(exc)) from exc
 
 
-def complete(messages: list[dict], temperature: float = 0.2) -> str:
+def complete(messages: list[dict], temperature: float = 0.2, max_tokens: int = 700) -> str:
     current = settings()
     try:
         response = client().chat.completions.create(
             model=current.chat_model,
             messages=messages,
             temperature=temperature,
-            max_tokens=700,
+            max_tokens=max_tokens,
         )
     except LLMError:
         raise
