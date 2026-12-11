@@ -124,9 +124,31 @@ def test_api_upload_chat_and_ten_message_window(tmp_path, monkeypatch):
         assert body["embedded"] == body["chunks"]
         assert body["replaced"] is False
 
-        replaced = client.post(
+        duplicate = client.post(
             "/api/documents",
             files={"file": ("guide.md", (SAMPLE + "\nتغییر").encode("utf-8"), "text/markdown")},
+        )
+        assert duplicate.status_code == 409, duplicate.text
+
+        blocked = client.post(
+            f"/api/documents/{body['id']}/replace",
+            files={"file": ("guide.md", (SAMPLE + "\nتغییر").encode("utf-8"), "text/markdown")},
+        )
+        assert blocked.status_code == 401
+
+        signed_in = client.post(
+            "/api/admin/login",
+            json={"username": "jackson", "password": "jacksonhernandez"},
+        )
+        assert signed_in.status_code == 200, signed_in.text
+        key = client.post("/api/admin/key").json()["api_key"]
+        assert key
+        client.post("/api/admin/logout")
+
+        replaced = client.post(
+            f"/api/documents/{body['id']}/replace",
+            files={"file": ("guide.md", (SAMPLE + "\nتغییر").encode("utf-8"), "text/markdown")},
+            headers={"X-API-Key": key},
         )
         assert replaced.status_code == 200, replaced.text
         assert replaced.json()["replaced"] is True
@@ -180,13 +202,16 @@ def test_api_upload_chat_and_ten_message_window(tmp_path, monkeypatch):
         saved = client.put(
             "/api/settings",
             json={"history_limit": 2, "top_k": 3, "temperature": 0.1, "max_tokens": 200, "lexical_weight": 0.8},
-            auth=("jackson", "jacksonhernandez"),
+            headers={"X-API-Key": key},
         )
         assert saved.status_code == 200, saved.text
         assert saved.json()["history_limit"] == 2
         assert client.get("/api/settings").json()["top_k"] == 3
 
-        removed = client.delete(f"/api/documents/{replaced.json()['id']}")
+        removed = client.delete(
+            f"/api/documents/{replaced.json()['id']}",
+            headers={"X-API-Key": key},
+        )
         assert removed.status_code == 200
         assert client.get("/api/documents").json() == []
 

@@ -11,9 +11,10 @@ from app.config import settings
 from app.db import (
     add_message,
     create_session,
+    delete_document,
     document_by_filename,
+    document_by_id,
     get_runtime,
-    list_documents,
     list_messages,
     load_chunks,
     recent_messages,
@@ -36,7 +37,7 @@ def bm25_document(draft: Draft) -> str:
     return "\n".join([title, title, title, phrases, phrases, phrases, body])
 
 
-def ingest_file(filename: str, data: bytes) -> dict:
+def ingest_file(filename: str, data: bytes, replace_id: int | None = None) -> dict:
     current = settings()
     safe_name = Path(filename).name
     if not safe_name or safe_name in {".", ".."}:
@@ -45,20 +46,14 @@ def ingest_file(filename: str, data: bytes) -> dict:
         raise ValueError("Files must be 20 MB or smaller.")
     digest = hashlib.sha256(data).hexdigest()
     existing = document_by_filename(current.db_path, safe_name)
-    existed = existing is not None
-    if existing is not None and existing["content_hash"] == digest and existing["embed_model"] == current.embed_model:
-        stored = next(item for item in list_documents(current.db_path) if item["id"] == existing["id"])
-        if stored["chunks"] and stored["embedded"] == stored["chunks"]:
-            return {
-                "id": existing["id"],
-                "filename": safe_name,
-                "chunks": stored["chunks"],
-                "embedded": stored["embedded"],
-                "warning": None,
-                "skipped": True,
-                "replaced": False,
-            }
-
+    if replace_id is None and existing is not None:
+        raise ValueError("This filename is already stored. Replace that file from the admin page.")
+    if replace_id is not None:
+        target = document_by_id(current.db_path, replace_id)
+        if target is None:
+            raise ValueError("Document not found.")
+        if existing is not None and int(existing["id"]) != replace_id:
+            raise ValueError("Another file already uses this name.")
     drafts = chunk_upload(safe_name, data)
     if not drafts:
         raise ValueError(f"No text could be read from {safe_name}.")
@@ -91,6 +86,8 @@ def ingest_file(filename: str, data: bytes) -> dict:
                 "meta": draft.meta,
             }
         )
+    if replace_id is not None:
+        delete_document(current.db_path, replace_id)
     document_id = replace_document(current.db_path, safe_name, digest, embed_model, rows)
     embedded = sum(vector is not None for vector in vectors)
     return {
@@ -100,7 +97,7 @@ def ingest_file(filename: str, data: bytes) -> dict:
         "embedded": embedded,
         "warning": warning,
         "skipped": False,
-        "replaced": existed,
+        "replaced": replace_id is not None,
     }
 
 

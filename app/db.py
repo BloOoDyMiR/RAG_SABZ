@@ -90,6 +90,23 @@ def get_runtime(path: Path) -> dict:
     return values
 
 
+def setting_value(path: Path, key: str) -> str | None:
+    with connect(path) as conn:
+        row = conn.execute("SELECT value FROM app_settings WHERE key = ?", (key,)).fetchone()
+    return None if row is None else str(row["value"])
+
+
+def store_setting(path: Path, key: str, value: str) -> None:
+    with connect(path) as conn:
+        conn.execute(
+            """
+            INSERT INTO app_settings (key, value) VALUES (?, ?)
+            ON CONFLICT (key) DO UPDATE SET value = excluded.value
+            """,
+            (key, value),
+        )
+
+
 def save_runtime(path: Path, values: dict) -> dict:
     with connect(path) as conn:
         for key, (_kind, _low, _high, _default) in RUNTIME_FIELDS.items():
@@ -130,6 +147,11 @@ def list_documents(path: Path) -> list[dict]:
             """
         ).fetchall()
     return [dict(row) for row in rows]
+
+
+def document_by_id(path: Path, document_id: int) -> sqlite3.Row | None:
+    with connect(path) as conn:
+        return conn.execute("SELECT * FROM documents WHERE id = ?", (document_id,)).fetchone()
 
 
 def document_by_filename(path: Path, filename: str) -> sqlite3.Row | None:

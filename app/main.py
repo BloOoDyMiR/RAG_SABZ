@@ -1,25 +1,36 @@
 from __future__ import annotations
 
 import json
+import secrets
 from contextlib import asynccontextmanager
 from pathlib import Path
 
 from fastapi import Depends, FastAPI, File, HTTPException, Request, Response, UploadFile
 from fastapi.responses import FileResponse, StreamingResponse
-from fastapi.security import HTTPBasicCredentials
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
-from app.auth import COOKIE, admin_token, basic_scheme, credentials_match, require_admin
+from app.auth import (
+    COOKIE,
+    SWAGGER_KEY,
+    admin_token,
+    api_key_header,
+    credentials_match,
+    require_admin,
+    require_api_key,
+)
 from app.config import settings
 from app.db import (
     clear_history,
     delete_document,
+    document_by_id,
     get_runtime,
     init_db,
     list_documents,
     list_messages,
     save_runtime,
+    setting_value,
+    store_setting,
 )
 from app.llm import LLMError
 from app.service import CHAT_ID, chat, ingest_file, iter_chat_events, search
@@ -27,12 +38,11 @@ from app.service import CHAT_ID, chat, ingest_file, iter_chat_events, search
 ROOT = Path(__file__).resolve().parent.parent
 STATIC = ROOT / "static"
 WEB_DIST = ROOT / "web" / "dist"
-_basic = basic_scheme()
 
 TAGS = [
     {
         "name": "documents",
-        "description": "Files in the index. Upload one file. Sending the same filename replaces that file.",
+        "description": "Add a new file. Replace and delete use the API key created on the admin page.",
     },
     {
         "name": "chat",
@@ -40,7 +50,7 @@ TAGS = [
     },
     {
         "name": "settings",
-        "description": "How many past messages, chunks, and how steady the answer is. Saving requires the admin login.",
+        "description": "Read the answer settings. Saving them requires the API key from the admin page.",
     },
 ]
 
@@ -127,18 +137,19 @@ def _documents() -> list[dict]:
     return rows
 
 
-def _admin(
-    request: Request,
-    credentials: HTTPBasicCredentials | None = Depends(_basic),
-) -> None:
-    require_admin(request, credentials)
+def _access(request: Request, api_key: str | None = Depends(api_key_header)) -> None:
+    require_api_key(request, api_key)
+
+
+def _admin_only(request: Request) -> None:
+    require_admin(request)
 
 
 def create_app() -> FastAPI:
     app = FastAPI(
         title="RAG Sabz",
         summary="Upload a knowledge file, then ask. The server keeps one chat and sends that history back.",
-        version="1.1.0",
+        version="1.2.0",
         lifespan=lifespan,
         openapi_tags=TAGS,
     )
@@ -162,14 +173,34 @@ def create_app() -> FastAPI:
         "/api/documents",
         response_model=DocumentOut,
         tags=["documents"],
-        summary="Upload or replace one file",
+        summary="Add one new file",
     )
     def upload(
-        file: UploadFile = File(description="A .md, .txt, or .pdf file. The same filename replaces the stored file."),
+        file: UploadFile = File(description="A .md, .txt, or .pdf file. An existing filename is rejected."),
     ) -> dict:
         data = file.file.read()
         try:
             return ingest_file(file.filename or "document.md", data)
+        except ValueError as exc:
+            status = 409 if "already stored" in str(exc) else 400
+            raise HTTPException(status_code=status, detail=str(exc)) from exc
+
+    @app.post(
+        "/api/documents/{document_id}/replace",
+        response_model=DocumentOut,
+        tags=["documents"],
+        summary="Replace one stored file",
+        dependencies=[Depends(_access)],
+    )
+    def replace_document_file(
+        document_id: int,
+        file: UploadFile = File(description="The new .md, .txt, or .pdf file for this entry."),
+    ) -> dict:
+        if document_by_id(settings().db_path, document_id) is None:
+            raise HTTPException(status_code=404, detail="Document not found.")
+        data = file.file.read()
+        try:
+            return ingest_file(file.filename or "document.md", data, replace_id=document_id)
         except ValueError as exc:
             raise HTTPException(status_code=400, detail=str(exc)) from exc
 
@@ -177,6 +208,7 @@ def create_app() -> FastAPI:
         "/api/documents/{document_id}",
         tags=["documents"],
         summary="Remove one file",
+        dependencies=[Depends(_access)],
     )
     def remove_document(document_id: int) -> dict:
         if not delete_document(settings().db_path, document_id):
@@ -241,7 +273,7 @@ def create_app() -> FastAPI:
         response_model=RuntimeOut,
         tags=["settings"],
         summary="Save answer settings",
-        dependencies=[Depends(_admin)],
+        dependencies=[Depends(_access)],
     )
     def write_settings(body: RuntimeOut) -> dict:
         return save_runtime(settings().db_path, body.model_dump())
@@ -265,9 +297,21 @@ def create_app() -> FastAPI:
         return {"ok": True}
 
     @app.get("/api/admin/session", include_in_schema=False)
-    def admin_session(request: Request, credentials: HTTPBasicCredentials | None = Depends(_basic)) -> dict:
-        require_admin(request, credentials)
+    def admin_session(request: Request) -> dict:
+        _admin_only(request)
         return {"ok": True}
+
+    @app.get("/api/admin/key", include_in_schema=False)
+    def read_key(request: Request) -> dict:
+        _admin_only(request)
+        return {"api_key": setting_value(settings().db_path, SWAGGER_KEY)}
+
+    @app.post("/api/admin/key", include_in_schema=False)
+    def create_key(request: Request) -> dict:
+        _admin_only(request)
+        token = secrets.token_urlsafe(32)
+        store_setting(settings().db_path, SWAGGER_KEY, token)
+        return {"api_key": token}
 
     @app.get("/admin", include_in_schema=False)
     def admin_page() -> FileResponse:

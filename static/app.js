@@ -50,7 +50,6 @@ async function refreshDocs() {
         <strong>${esc(doc.filename)}</strong>
         <small>${doc.chunks} قطعه، ${doc.embedded} بردار</small>
       </div>
-      <button type="button" data-doc="${doc.id}" aria-label="حذف">×</button>
     </div>
   `).join("") || '<p class="hint">هنوز فایلی نیست.</p>';
 }
@@ -69,13 +68,6 @@ document.querySelector("#new-chat").addEventListener("click", async () => {
 if (sessionsEl) {
   sessionsEl.innerHTML = '<p class="hint">همین یک گفتگو روی سرور می‌ماند.</p>';
 }
-
-docsEl.addEventListener("click", async (event) => {
-  const button = event.target.closest("[data-doc]");
-  if (!button) return;
-  await readJson(await fetch(`/api/documents/${button.dataset.doc}`, { method: "DELETE" }));
-  refreshDocs();
-});
 
 document.querySelector("#files").addEventListener("change", async (event) => {
   const files = event.target.files;

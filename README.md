@@ -51,14 +51,14 @@ Set `CHAT_MODEL` in `.env` to an id that call returns.
 Swagger has three groups: documents, chat, and settings.
 
 - `GET /api/documents` lists the files on this server.
-- `POST /api/documents` takes one file in the field `file`. The same filename replaces the stored file. `.md`, `.txt`, and `.pdf` are accepted.
-- `DELETE /api/documents/{id}` removes one file.
+- `POST /api/documents` adds one new file in the field `file`. An existing filename is rejected.
+- `POST /api/documents/{id}/replace` replaces that file. `DELETE /api/documents/{id}` removes it. Both need the API key from `/admin` in `X-API-Key`.
 - `POST /api/chat` takes `{ "message": "..." }` and returns the answer plus `history`.
 - `POST /api/chat/stream` streams that answer. The last event includes `history`.
 - `GET /api/history` reads the one stored chat. `DELETE /api/history` clears it.
-- `GET /api/settings` reads the answer settings. `PUT /api/settings` saves them and asks for the admin login.
+- `GET /api/settings` reads the answer settings. `PUT /api/settings` saves them with the same API key.
 
-The admin page is `/admin`. The default login is `jackson` / `jacksonhernandez`, overridable with `ADMIN_USER` and `ADMIN_PASSWORD` in `.env`.
+The admin page is `/admin`. Sign in with `jackson` / `jacksonhernandez`, then create the Swagger key. The chat page can add a file and does not delete one.
 
 Markdown files are split on `##` headings. A heading such as `KB-INS-001 | ...` becomes the article id. PDF files are split by page.
 

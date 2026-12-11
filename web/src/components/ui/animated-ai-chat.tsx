@@ -10,7 +10,6 @@ import {
   PlusIcon,
   SendIcon,
   Sparkles,
-  XIcon,
 } from "lucide-react";
 import * as React from "react";
 import { cn } from "@/lib/utils";
@@ -344,15 +343,6 @@ export function AnimatedAIChat() {
     }
   };
 
-  const removeDocument = async (id: number) => {
-    const response = await fetch(`/api/documents/${id}`, { method: "DELETE" });
-    if (!response.ok) {
-      setError(await readError(response));
-      return;
-    }
-    setDocuments((current) => current.filter((doc) => doc.id !== id));
-  };
-
   const startNewChat = () => {
     void fetch("/api/history", { method: "DELETE" });
     setMessages([]);
@@ -509,14 +499,6 @@ export function AnimatedAIChat() {
                   >
                     <span className="truncate">{doc.filename}</span>
                     <span className="text-white/30">{doc.chunks}</span>
-                    <button
-                      type="button"
-                      onClick={() => void removeDocument(doc.id)}
-                      className="text-white/40 hover:text-white"
-                      aria-label="حذف"
-                    >
-                      <XIcon className="h-3 w-3" />
-                    </button>
                   </div>
                 ))}
               </motion.div>
