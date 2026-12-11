@@ -7,69 +7,117 @@
   <style>
     :root { color-scheme: dark; }
     * { box-sizing: border-box; }
+    [hidden] { display: none !important; }
     body {
       margin: 0;
       min-height: 100vh;
       background: #070709;
-      color: #f4f4f5;
-      font: 15px/1.6 "Segoe UI", Tahoma, sans-serif;
+      color: #e4e4e7;
+      font: 14px/1.5 "Segoe UI", Tahoma, sans-serif;
     }
-    main { width: min(880px, calc(100% - 32px)); margin: 32px auto 64px; }
+    main { width: min(760px, calc(100% - 32px)); margin: 40px auto 64px; }
     a { color: #c4b5fd; text-decoration: none; }
-    h1 { margin: 0 0 4px; font-size: 22px; font-weight: 600; }
-    h2 { margin: 0 0 12px; font-size: 16px; font-weight: 600; }
-    p { margin: 0; color: #a1a1aa; }
-    .top { display: flex; justify-content: space-between; gap: 16px; align-items: center; margin-bottom: 24px; }
+    a:hover { color: #ddd6fe; }
+    h1 { margin: 0; font-size: 20px; font-weight: 600; color: #fafafa; }
+    h2 { margin: 0; font-size: 14px; font-weight: 600; color: #fafafa; }
+    p { margin: 0; }
+    .muted { color: #8b8b94; font-size: 13px; }
+
+    .top { display: flex; justify-content: space-between; align-items: center; gap: 16px; margin-bottom: 20px; }
+    .top-links { display: flex; align-items: center; gap: 12px; font-size: 13px; }
+
     .card {
-      background: rgba(255,255,255,0.03);
-      border: 1px solid rgba(255,255,255,0.08);
-      border-radius: 16px;
-      padding: 20px;
-      margin-bottom: 16px;
+      background: rgba(255, 255, 255, 0.025);
+      border: 1px solid rgba(255, 255, 255, 0.07);
+      border-radius: 12px;
+      padding: 18px 20px;
+      margin-bottom: 12px;
     }
-    label { display: block; margin-bottom: 12px; color: #d4d4d8; }
-    input[type="text"], input[type="password"], input[type="number"] {
-      width: 100%;
-      margin-top: 6px;
-      padding: 10px 12px;
-      border-radius: 10px;
-      border: 1px solid rgba(255,255,255,0.12);
-      background: #111113;
-      color: #fff;
-    }
-    .grid { display: grid; gap: 8px; }
-    .settings { display: grid; gap: 8px; }
-    @media (min-width: 640px) { .settings { grid-template-columns: 1fr 1fr; } }
-    button, .file-label {
-      border: 0;
-      border-radius: 10px;
-      padding: 10px 14px;
-      background: #fff;
-      color: #111;
-      font-weight: 600;
+    .card-head { margin-bottom: 12px; }
+    .card-head p { margin-top: 2px; }
+
+    .btn {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      height: 32px;
+      padding: 0 12px;
+      margin: 0;
+      border: 1px solid transparent;
+      border-radius: 8px;
+      background: #fafafa;
+      color: #111113;
+      font: inherit;
+      font-size: 13px;
+      font-weight: 500;
+      line-height: 1;
+      white-space: nowrap;
       cursor: pointer;
+      transition: background 0.15s, border-color 0.15s, color 0.15s;
     }
-    button.ghost, .file-label.ghost {
-      background: transparent;
-      color: #fff;
-      border: 1px solid rgba(255,255,255,0.12);
+    .btn:hover { background: #e4e4e7; }
+    .btn.ghost { background: transparent; color: #d4d4d8; border-color: rgba(255, 255, 255, 0.12); }
+    .btn.ghost:hover { background: rgba(255, 255, 255, 0.06); color: #fff; }
+    .btn.danger:hover { background: rgba(244, 63, 94, 0.12); border-color: rgba(244, 63, 94, 0.4); color: #fda4af; }
+    .btn.small { height: 28px; padding: 0 10px; font-size: 12px; }
+    .btn input[type="file"] { display: none; }
+
+    .row { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+    .grow { flex: 1; min-width: 0; }
+
+    .field { display: block; font-size: 12px; color: #a1a1aa; }
+    .field input {
+      display: block;
+      width: 100%;
+      height: 34px;
+      margin-top: 4px;
+      padding: 0 10px;
+      border-radius: 8px;
+      border: 1px solid rgba(255, 255, 255, 0.1);
+      background: #0f0f12;
+      color: #fafafa;
+      font: inherit;
     }
-    .row { display: flex; justify-content: space-between; align-items: center; gap: 12px; }
+    .field input:focus { outline: none; border-color: rgba(167, 139, 250, 0.6); }
+
+    .login { display: grid; gap: 12px; max-width: 320px; }
+    .settings { display: grid; gap: 12px; grid-template-columns: repeat(auto-fit, minmax(130px, 1fr)); margin-bottom: 14px; }
+
+    .key {
+      flex: 1;
+      min-width: 0;
+      height: 32px;
+      padding: 0 10px;
+      border-radius: 8px;
+      border: 1px solid rgba(255, 255, 255, 0.08);
+      background: #0f0f12;
+      color: #d4d4d8;
+      font: 12px/30px Consolas, "Courier New", monospace;
+      overflow: hidden;
+      white-space: nowrap;
+      text-overflow: ellipsis;
+      user-select: all;
+    }
+    .key.empty { color: #71717a; font-family: inherit; font-size: 13px; }
+
+    .picked { color: #8b8b94; font-size: 13px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
     .file-row {
       display: flex;
-      justify-content: space-between;
       align-items: center;
+      justify-content: space-between;
       gap: 12px;
-      padding: 12px 0;
-      border-bottom: 1px solid rgba(255,255,255,0.06);
+      padding: 10px 0;
+      border-top: 1px solid rgba(255, 255, 255, 0.06);
     }
-    .file-row small { color: #a1a1aa; }
-    .actions { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 8px; }
-    .empty { color: #a1a1aa; }
-    .note { margin-top: 8px; color: #c4b5fd; }
-    .bad { margin-top: 8px; color: #f6a3a3; }
-    input[type="file"] { display: none; }
-    code { color: #e4e4e7; word-break: break-all; }
+    .file-row:first-child { border-top: 0; padding-top: 0; }
+    .file-row:last-child { padding-bottom: 0; }
+    .file-name { font-size: 13px; font-weight: 500; color: #fafafa; overflow-wrap: anywhere; }
+    .file-meta { font-size: 12px; color: #8b8b94; }
+
+    .note { margin-top: 10px; font-size: 13px; color: #c4b5fd; }
+    .bad { font-size: 13px; color: #fda4af; }
+    code { color: #d4d4d8; font-size: 12px; }
   </style>
 </head>
 <body>
@@ -77,61 +125,69 @@
     <div class="top">
       <div>
         <h1>Admin</h1>
-        <p>Files, answer settings, and the Swagger key</p>
+        <p class="muted">Files, answer settings, and the Swagger key</p>
       </div>
-      <a href="/">Chat</a>
+      <div class="top-links">
+        <a href="/">Chat</a>
+        <a href="/docs">Swagger</a>
+        <button class="btn ghost small" type="button" id="logout" hidden>Sign out</button>
+      </div>
     </div>
 
     <section class="card" id="login">
-      <h2>Sign in</h2>
-      <form id="login-form" class="grid">
-        <label>Username <input id="user" type="text" autocomplete="username" required /></label>
-        <label>Password <input id="pass" type="password" autocomplete="current-password" required /></label>
-        <button type="submit">Sign in</button>
+      <div class="card-head"><h2>Sign in</h2></div>
+      <form id="login-form" class="login">
+        <label class="field">Username <input id="user" type="text" autocomplete="username" required /></label>
+        <label class="field">Password <input id="pass" type="password" autocomplete="current-password" required /></label>
+        <div><button class="btn" type="submit">Sign in</button></div>
         <p class="bad" id="login-error" hidden></p>
       </form>
     </section>
 
     <div id="panel" hidden>
       <section class="card">
-        <div class="row">
+        <div class="card-head">
           <h2>Swagger API key</h2>
-          <button class="ghost" type="button" id="logout">Sign out</button>
+          <p class="muted">Paste this into Authorize in Swagger. It is sent as <code>X-API-Key</code> and is separate from the admin password.</p>
         </div>
-        <p>Swagger uses this key in the <code>X-API-Key</code> header. It is not the admin password. Use Authorize in Swagger, then replace, delete, or save settings.</p>
-        <p class="note" id="key-text">No key yet.</p>
-        <div class="actions">
-          <button type="button" id="create-key">Create API key</button>
+        <div class="row">
+          <div class="key empty" id="key-text">No key yet</div>
+          <button class="btn" type="button" id="create-key">Create key</button>
         </div>
       </section>
 
       <section class="card">
-        <h2>Add a file</h2>
-        <p>A new name is added. To change a file that is already listed, use Replace on that row.</p>
-        <form id="add-form" class="actions">
-          <label class="file-label">Choose file <input id="add-file" type="file" accept=".md,.markdown,.txt,.pdf" required /></label>
-          <button type="submit">Add file</button>
+        <div class="card-head">
+          <h2>Add a file</h2>
+          <p class="muted">Adds a new .md, .txt, or .pdf file. To change a stored file, use Replace on its row.</p>
+        </div>
+        <form id="add-form" class="row">
+          <label class="btn ghost">Choose file <input id="add-file" type="file" accept=".md,.markdown,.txt,.pdf" /></label>
+          <span class="picked grow" id="add-name">No file chosen</span>
+          <button class="btn" type="submit">Add file</button>
         </form>
         <p class="note" id="add-note" hidden></p>
       </section>
 
       <section class="card">
-        <h2>Stored files</h2>
+        <div class="card-head"><h2>Stored files</h2></div>
         <div id="files"></div>
         <p class="note" id="file-note" hidden></p>
       </section>
 
       <section class="card">
-        <h2>Answer settings</h2>
-        <form id="settings-form" class="settings">
-          <label>Recent messages <input id="history_limit" type="number" min="1" max="30" required /></label>
-          <label>Chunks <input id="top_k" type="number" min="1" max="8" required /></label>
-          <label>Temperature <input id="temperature" type="number" min="0" max="1" step="0.1" required /></label>
-          <label>Max tokens <input id="max_tokens" type="number" min="64" max="2000" required /></label>
-          <label>Keyword weight <input id="lexical_weight" type="number" min="0" max="1" step="0.1" required /></label>
-          <div class="actions">
-            <button type="submit">Save</button>
-            <button class="ghost" type="button" id="clear">Clear chat</button>
+        <div class="card-head"><h2>Answer settings</h2></div>
+        <form id="settings-form">
+          <div class="settings">
+            <label class="field">Recent messages <input id="history_limit" type="number" min="1" max="30" required /></label>
+            <label class="field">Chunks <input id="top_k" type="number" min="1" max="8" required /></label>
+            <label class="field">Temperature <input id="temperature" type="number" min="0" max="1" step="0.1" required /></label>
+            <label class="field">Max tokens <input id="max_tokens" type="number" min="64" max="2000" required /></label>
+            <label class="field">Keyword weight <input id="lexical_weight" type="number" min="0" max="1" step="0.1" required /></label>
+          </div>
+          <div class="row">
+            <button class="btn" type="submit">Save</button>
+            <button class="btn ghost danger" type="button" id="clear">Clear chat</button>
           </div>
         </form>
         <p class="note" id="saved" hidden></p>
@@ -141,13 +197,26 @@
   <script>
     const login = document.querySelector("#login");
     const panel = document.querySelector("#panel");
+    const logout = document.querySelector("#logout");
     const files = document.querySelector("#files");
+    const addFile = document.querySelector("#add-file");
+    const addName = document.querySelector("#add-name");
     const addNote = document.querySelector("#add-note");
     const fileNote = document.querySelector("#file-note");
     const saved = document.querySelector("#saved");
     const loginError = document.querySelector("#login-error");
     const keyText = document.querySelector("#key-text");
     const createKey = document.querySelector("#create-key");
+
+    function esc(value) {
+      return String(value).replace(/[&<>"']/g, (ch) => ({
+        "&": "&amp;",
+        "<": "&lt;",
+        ">": "&gt;",
+        '"': "&quot;",
+        "'": "&#39;",
+      }[ch]));
+    }
 
     function show(node, text) {
       node.hidden = !text;
@@ -156,7 +225,7 @@
 
     async function read(response) {
       const data = await response.json().catch(() => ({}));
-      if (!response.ok) throw new Error(data.detail || "Request failed");
+      if (!response.ok) throw new Error(typeof data.detail === "string" ? data.detail : "Request failed");
       return data;
     }
 
@@ -168,33 +237,30 @@
 
     function render(items) {
       if (!items.length) {
-        files.innerHTML = '<p class="empty">No files on this server.</p>';
+        files.innerHTML = '<p class="muted">No files on this server.</p>';
         return;
       }
       files.innerHTML = items.map((doc) => `
         <div class="file-row">
-          <div>
-            <strong>${doc.filename}</strong>
-            <small> ${doc.chunks} chunks, ${doc.embedded} vectors</small>
+          <div class="grow">
+            <div class="file-name">${esc(doc.filename)}</div>
+            <div class="file-meta">${doc.chunks} chunks, ${doc.embedded} vectors</div>
           </div>
-          <div class="actions">
-            <label class="file-label ghost">Replace
+          <div class="row" style="flex-wrap: nowrap">
+            <label class="btn ghost small">Replace
               <input class="replace" type="file" data-id="${doc.id}" accept=".md,.markdown,.txt,.pdf" />
             </label>
-            <button class="ghost" type="button" data-delete="${doc.id}">Delete</button>
+            <button class="btn ghost danger small" type="button" data-delete="${doc.id}">Delete</button>
           </div>
         </div>
       `).join("");
     }
 
     function showKey(value) {
-      if (!value) {
-        keyText.textContent = "No key yet.";
-        createKey.textContent = "Create API key";
-        return;
-      }
-      keyText.textContent = value;
-      createKey.textContent = "Rotate API key";
+      keyText.classList.toggle("empty", !value);
+      keyText.textContent = value || "No key yet";
+      keyText.title = value || "";
+      createKey.textContent = value ? "Rotate key" : "Create key";
     }
 
     async function open() {
@@ -206,6 +272,7 @@
       showKey(key.api_key);
       login.hidden = true;
       panel.hidden = false;
+      logout.hidden = false;
     }
 
     document.querySelector("#login-form").addEventListener("submit", async (event) => {
@@ -226,9 +293,10 @@
       }
     });
 
-    document.querySelector("#logout").addEventListener("click", async () => {
+    logout.addEventListener("click", async () => {
       await fetch("/api/admin/logout", { method: "POST" });
       panel.hidden = true;
+      logout.hidden = true;
       login.hidden = false;
     });
 
@@ -237,21 +305,29 @@
         const created = await read(await fetch("/api/admin/key", { method: "POST" }));
         showKey(created.api_key);
       } catch (error) {
-        show(keyText, error.message);
+        showKey("");
+        keyText.textContent = error.message;
       }
+    });
+
+    addFile.addEventListener("change", () => {
+      addName.textContent = addFile.files[0] ? addFile.files[0].name : "No file chosen";
     });
 
     document.querySelector("#add-form").addEventListener("submit", async (event) => {
       event.preventDefault();
-      const picked = document.querySelector("#add-file");
-      if (!picked.files[0]) return;
+      if (!addFile.files[0]) {
+        show(addNote, "Choose a file first.");
+        return;
+      }
       const body = new FormData();
-      body.append("file", picked.files[0]);
+      body.append("file", addFile.files[0]);
       show(addNote, "");
       try {
         const savedFile = await read(await fetch("/api/documents", { method: "POST", body }));
         show(addNote, savedFile.warning || savedFile.filename + " added.");
-        picked.value = "";
+        addFile.value = "";
+        addName.textContent = "No file chosen";
         render(await read(await fetch("/api/documents")));
       } catch (error) {
         show(addNote, error.message);
